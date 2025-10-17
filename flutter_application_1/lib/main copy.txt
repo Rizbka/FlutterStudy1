@@ -1,0 +1,164 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart'; // Для rootBundle
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:exif/exif.dart'; // Для считывания EXIF-данных
+
+void main() => runApp(MyApp());
+
+class MyApp extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      home: GalleryScreen(),
+      routes: {
+        '/map': (context) => const MapScreen(), // Добавлен новый экран карты
+      },
+    );
+  }
+}
+
+class GalleryScreen extends StatelessWidget {
+  final List<String> imagePaths = [
+    'assets/Pictures/1pc.jpg',
+    'assets/Pictures/2pc.jpg',
+    'assets/Pictures/3pc.jpg',
+    'assets/Pictures/4pc.jpg',
+    'assets/Pictures/5pc.jpg',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('Галерея'),
+        actions: [
+          PopupMenuButton(
+            itemBuilder: (context) => [
+              PopupMenuItem(child: Text("Карта"), value: "/map"),
+            ],
+            onSelected: (route) {
+              Navigator.pushNamed(context, route);
+            },
+          ),
+        ],
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(8.0),
+        child: GridView.count(
+          crossAxisCount: 3,
+          crossAxisSpacing: 8.0,
+          mainAxisSpacing: 8.0,
+          children: imagePaths.map((path) {
+            return GestureDetector(
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => ImageDetailScreen(imagePath: path),
+                  ),
+                );
+              },
+              child: GridTile(
+                child: Image.asset(path, fit: BoxFit.cover),
+              ),
+            );
+          }).toList(),
+        ),
+      ),
+    );
+  }
+}
+
+class ImageDetailScreen extends StatelessWidget {
+  final String imagePath;
+
+  ImageDetailScreen({required this.imagePath});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('Изображение'),
+      ),
+      body: Center(
+        child: Image.asset(imagePath),
+      ),
+    );
+  }
+}
+
+// Новый экран карты
+class MapScreen extends StatefulWidget {
+  const MapScreen({Key? key}) : super(key: key);
+
+  @override
+  State<MapScreen> createState() => _MapScreenState();
+}
+
+class _MapScreenState extends State<MapScreen> {
+  final List<String> imagePaths = [
+    'assets/Pictures/1pc.jpg',
+    'assets/Pictures/2pc.jpg',
+    'assets/Pictures/3pc.jpg',
+    'assets/Pictures/4pc.jpg',
+    'assets/Pictures/5pc.jpg',
+  ];
+
+  final List<LatLng?> locations = [];
+
+  Future<void> extractGeodata() async {
+    for (String path in imagePaths) {
+      ByteData data = await rootBundle.load(path); // Загружаем байты изображения
+      Uint8List list = data.buffer.asUint8List();
+      IImage iImage = await readExifFromBytes(list); // Читаем EXIF-данные
+
+      double? latitude = Exif.getTagDouble(iImage, ExifTags.gpsLatitude)?.value;
+      double? longitude = Exif.getTagDouble(iImage, ExifTags.gpsLongitude)?.value;
+
+      if (latitude != null && longitude != null) {
+        locations.add(LatLng(latitude, longitude));
+      } else {
+        locations.add(null);
+      }
+    }
+
+    setState(() {}); // Обновляем состояние экрана
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    extractGeodata(); // Вычисляем геоданные при старте экрана
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Карта')),
+      body: FlutterMap(
+        options: MapOptions( // Правильный синтаксис MapOptions
+          center: LatLng(55.75, 37.62), // Координаты центра карты (Москва)
+          zoom: 10,
+        ),
+        children: [
+          TileLayer(options: TileLayerOptions(
+            urlTemplate: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+          )),
+          MarkerLayer(options: MarkerLayerOptions(
+            markers: locations
+                .where((loc) => loc != null)
+                .map((loc) => Marker(
+                      point: loc!,
+                      builder: (ctx) => GestureDetector(
+                            onTap: () {},
+                            child: const Icon(Icons.place),
+                          ),
+                    ))
+                .toList(),
+          )),
+        ],
+      ),
+    );
+  }
+}
